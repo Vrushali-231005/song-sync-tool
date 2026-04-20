@@ -24,8 +24,8 @@
 
           <button id="btn" class="button" onclick="sync()">
             <span class="button-text">⚡ Sync Song</span>
-            <span class="button-loading" style="display: none"></span>
-              Processing...</span
+            <span class="button-loading" style="display: none"
+              >⏳ Syncing…</span
             >
           </button>
 
@@ -39,24 +39,26 @@
     </div>
 
     <script>
-      async function sync() {
+      async function sync(extra = {}) {
         const btn = document.getElementById("btn");
         const out = document.getElementById("result");
-        const buttonText = btn.querySelector(".button-text");
-        const buttonLoading = btn.querySelector(".button-loading");
+        const btnText = btn.querySelector(".button-text");
+        const btnLoad = btn.querySelector(".button-loading");
 
         let payload;
         try {
           payload = JSON.parse(document.getElementById("json").value);
         } catch {
           out.className = "result error";
-          out.textContent = "✗ Invalid JSON format";
+          out.textContent = "✗ Invalid JSON — check your input";
           return;
         }
 
+        payload = { ...payload, ...extra };
+
         btn.disabled = true;
-        buttonText.style.display = "none";
-        buttonLoading.style.display = "inline";
+        btnText.style.display = "none";
+        btnLoad.style.display = "inline";
         out.textContent = "";
         out.className = "result";
 
@@ -67,23 +69,55 @@
             body: JSON.stringify(payload),
           });
           const data = await res.json();
-          if (data.error) throw new Error(data.error);
+
+          if (data.action === "Duplicate") {
+            out.className = "result warning";
+            out.innerHTML = `
+          <div class="warn-header">
+            <span class="warn-icon">⚠️</span>
+            <span class="warn-title">Unmatched Artist detected</span>
+          </div>
+          <div class="warn-body">
+            <div class="warn-sublabel">Existing songs with this Artist</div>
+            ${data.matches
+              .map(
+                (m) => `
+              <div class="match-row">
+                <span class="match-artist">🎤 ${m.artist}</span>
+                <button class="action-btn btn-update"
+                  onclick="sync({forceUpdateId:'${m.id}'})">Update</button>
+              </div>
+            `,
+              )
+              .join("")}
+            <div class="warn-divider">or</div>
+            <div class="insert-row">
+              <span class="insert-label">Add as a brand-new entry</span>
+              <button class="action-btn btn-insert"
+                onclick="sync({forceInsert:true})">Insert new</button>
+            </div>
+          </div>
+        `;
+            btn.disabled = false;
+            btnText.style.display = "inline";
+            btnLoad.style.display = "none";
+            return;
+          }
 
           out.className = "result success";
-          if (data.action === "Inserted") {
-            out.textContent = "✅ Song successfully inserted";
-          } else if (data.action === "Updated") {
-            out.textContent = "🔄 Song successfully updated";
-          } else if (data.action === "Skipped") {
-            out.textContent = "⏭️ Song already up to date";
-          }
+          const msgs = {
+            Inserted: "✅ Song inserted!",
+            Updated: "🔄 Song updated!",
+            Skipped: "⏭️ Already up-to-date",
+          };
+          out.textContent = msgs[data.action] || "✓ Done";
         } catch (e) {
           out.className = "result error";
           out.textContent = "✗ " + e.message;
         } finally {
           btn.disabled = false;
-          buttonText.style.display = "inline";
-          buttonLoading.style.display = "none";
+          btnText.style.display = "inline";
+          btnLoad.style.display = "none";
         }
       }
     </script>

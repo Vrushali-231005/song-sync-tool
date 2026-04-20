@@ -19,7 +19,6 @@ function msToDuration(ms) {
   const s = Math.floor(ms / 1000);
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
-
 app.post("/upload-song", async (req, res) => {
   try {
     const {
@@ -30,32 +29,27 @@ app.post("/upload-song", async (req, res) => {
       unique_chords,
       duration_ms,
       sync_data,
+      forceInsert, // 👈 new
+      forceUpdateId, // 👈 new
     } = req.body;
 
-    // 1. Check if exists
-    const existing = await pool.query(
-      `SELECT id, is_updated FROM public.songs WHERE title = $1 AND artist = $2`,
+    // 1. exact match
+    const exact = await pool.query(
+      `SELECT id, is_updated FROM songs WHERE LOWER(title)=LOWER($1) AND LOWER(artist)=LOWER($2)`,
       [title, artist],
     );
 
-    // 2. If exists
-    if (existing.rows.length > 0) {
-      const song = existing.rows[0];
+    if (exact.rows.length > 0) {
+      const song = exact.rows[0];
 
       if (song.is_updated) {
-        return res.json({ action: "Skipped", message: "Already Updated" });
+        return res.json({ action: "Skipped" });
       }
 
-      // update fields
       await pool.query(
-        `UPDATE public.songs
-         SET chords = $1,
-             chord_progression = $2,
-             scale = $3,
-             capo_fret = $4,
-             duration = $5,
-             is_updated = true
-         WHERE id = $6`,
+        `UPDATE songs
+         SET chords=$1, chord_progression=$2, scale=$3, capo_fret=$4, duration=$5, is_updated=true
+         WHERE id=$6`,
         [
           unique_chords,
           JSON.stringify(sync_data),
@@ -69,11 +63,44 @@ app.post("/upload-song", async (req, res) => {
       return res.json({ action: "Updated" });
     }
 
-    // 3. If NOT exists → insert
+    // 2. same title (duplicate check)
+    const sameTitle = await pool.query(
+      `SELECT id, artist FROM songs WHERE LOWER(title)=LOWER($1)`,
+      [title],
+    );
+
+    if (sameTitle.rows.length > 0 && !forceInsert && !forceUpdateId) {
+      return res.json({
+        action: "Duplicate",
+        matches: sameTitle.rows,
+      });
+    }
+
+    // 3. force update existing
+    if (forceUpdateId) {
+      await pool.query(
+        `UPDATE songs
+         SET artist=$1, chords=$2, chord_progression=$3, scale=$4, capo_fret=$5, duration=$6, is_updated=true
+         WHERE id=$7`,
+        [
+          artist,
+          unique_chords,
+          JSON.stringify(sync_data),
+          scale,
+          capo_fret,
+          msToDuration(duration_ms),
+          forceUpdateId,
+        ],
+      );
+
+      return res.json({ action: "Updated" });
+    }
+
+    // 4. insert new
     await pool.query(
-      `INSERT INTO public.songs
+      `INSERT INTO songs
        (title, artist, chords, chord_progression, scale, capo_fret, duration, is_updated)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, true)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,true)`,
       [
         title,
         artist,
