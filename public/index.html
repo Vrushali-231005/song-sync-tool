@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Song Sync</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header class="header">
+        <h1 class="title">🎸 Song Sync</h1>
+        <p class="subtitle">Upload and sync your song data seamlessly</p>
+      </header>
+
+      <main class="main">
+        <div class="upload-section">
+          <label for="json" class="label">Song JSON Data</label>
+          <textarea
+            id="json"
+            class="textarea"
+            placeholder='Paste your song JSON here...&#10;Example:&#10;{&#10;  "title": "Song Name",&#10;  "artist": "Artist",&#10;  ...&#10;}'
+          ></textarea>
+
+          <button id="btn" class="button" onclick="sync()">
+            <span class="button-text">⚡ Sync Song</span>
+            <span class="button-loading" style="display: none"
+              >⏳ Processing...</span
+            >
+          </button>
+
+          <div id="result" class="result"></div>
+        </div>
+      </main>
+
+      <footer class="footer">
+        <p>© 2024 Song Sync • Built with ❤️</p>
+      </footer>
+    </div>
+
+    <script>
+      async function sync() {
+        const btn = document.getElementById("btn");
+        const out = document.getElementById("result");
+        const buttonText = btn.querySelector(".button-text");
+        const buttonLoading = btn.querySelector(".button-loading");
+
+        let payload;
+        try {
+          payload = JSON.parse(document.getElementById("json").value);
+        } catch {
+          out.className = "result error";
+          out.textContent = "✗ Invalid JSON format";
+          return;
+        }
+
+        btn.disabled = true;
+        buttonText.style.display = "none";
+        buttonLoading.style.display = "inline";
+        out.textContent = "";
+        out.className = "result";
+
+        try {
+          const res = await fetch("/upload-song", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (data.error) throw new Error(data.error);
+
+          out.className = "result success";
+          if (data.action === "Inserted") {
+            out.textContent = "✅ Song successfully inserted";
+          } else if (data.action === "Updated") {
+            out.textContent = "🔄 Song successfully updated";
+          } else if (data.action === "Skipped") {
+            out.textContent = "⏭️ Song already up to date";
+          }
+        } catch (e) {
+          out.className = "result error";
+          out.textContent = "✗ " + e.message;
+        } finally {
+          btn.disabled = false;
+          buttonText.style.display = "inline";
+          buttonLoading.style.display = "none";
+        }
+      }
+    </script>
+  </body>
+</html>
