@@ -8,8 +8,6 @@ app.use(express.static("public"));
 
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-  family: 4, // FORCE IPv4
 });
 
 pool
